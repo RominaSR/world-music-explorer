@@ -4,8 +4,8 @@ from spotipy.oauth2 import SpotifyClientCredentials
 
 
 # 🎵 Configuration API de Spotify
-CLIENT_ID = "REMOVED_CLIENT_ID"  # Reemplaza con tu Client ID
-CLIENT_SECRET = "REMOVED_CLIENT_SECRET"  # Reemplaza con tu Client Secret
+CLIENT_ID = "YOUR_CLIENT_ID"  # Replace with your Client ID
+CLIENT_SECRET = "YOUR_SECRET_CLIENT"  # Replace with your  Client Secret
 
 # 🔑 Authenticate with Spotify
 sp = spotipy.Spotify(auth_manager=SpotifyClientCredentials(client_id=CLIENT_ID, client_secret=CLIENT_SECRET))
