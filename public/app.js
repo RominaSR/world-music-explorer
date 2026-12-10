@@ -3,6 +3,8 @@
 // so a malicious artist or playlist name cannot inject markup.
 (() => {
   "use strict";
+  // Bump when the API answer changes shape: browsers then ignore answers cached by older versions.
+  const API_VERSION = 4;
   const ATLAS = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json";
   const svg = d3.select("#map");
   const tip = document.getElementById("tip");
@@ -78,7 +80,7 @@
     results.replaceChildren(el("p", "loading", "Listening around…"));
     let data;
     try {
-      const r = await fetch(`/api/country/${encodeURIComponent(code)}`);
+      const r = await fetch(`/api/country/${encodeURIComponent(code)}?v=${API_VERSION}`);
       data = await r.json();
       if (!r.ok) throw new Error(data.error || "Request failed");
     } catch (e) {

@@ -11,11 +11,14 @@ export async function onRequestGet({ params, env, request, waitUntil }) {
   const cache = caches.default;
   const key = new Request(new URL(`/__cache/country/${country.code}`, request.url));
   const hit = await cache.match(key);
-  if (hit) return hit;
+  if (hit) return json(await hit.json(), 200, { "cache-control": "public, max-age=600" });
 
   // 3. Call MusicBrainz, Deezer and Radio Browser. Only cache complete answers (no warnings).
   const { status, body } = await countryResult(env, country.code);
-  const res = json(body, status, { "cache-control": `public, max-age=${CACHE_TTL_S}` });
-  if (status === 200 && !body.warnings.length) waitUntil(cache.put(key, res.clone()));
-  return res;
+  // Two lifetimes: Cloudflare's edge keeps a complete answer 6 h; browsers only 10 min,
+  // so a new version of the app is never hidden behind an old answer for long.
+  if (status === 200 && !body.warnings.length) {
+    waitUntil(cache.put(key, json(body, 200, { "cache-control": `public, max-age=${CACHE_TTL_S}` })));
+  }
+  return json(body, status, { "cache-control": "public, max-age=600" });
 }
