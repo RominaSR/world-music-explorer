@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   // Bump when the API answer changes shape: browsers then ignore answers cached by older versions.
-  const API_VERSION = 4;
+  const API_VERSION = 5;
   const ATLAS = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json";   // 50m includes small countries (Aruba, Malta…)
   const svg = d3.select("#map");
   const tip = document.getElementById("tip");
