@@ -62,15 +62,6 @@ npm test
 
 The tests use Node's built-in test runner, run offline (upstream APIs are replaced by fakes) and cover input validation, XSS payloads, malformed upstream data and error handling.
 
-## Deploy on Cloudflare Pages
-
-1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** → choose this repository.
-2. Build settings: framework preset *None*, **no build command**, build output directory **`public`**.
-3. After the first deploy: **Settings → Variables and Secrets** → add `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` as **Secret** (encrypted) → redeploy.
-4. Optional, recommended: attach a custom domain, which enables the edge cache and lets you add a **rate-limiting rule** (Security → WAF) on `/api/*`.
-
-Every push to `main` redeploys automatically.
-
 ## Notes and limits
 
 - MusicBrainz asks clients to send an identifying `User-Agent` and to stay around one request per second; the cache keeps the app well under that.
