@@ -121,28 +121,34 @@ function userAgent(env) {
 
 // --- MusicBrainz -------------------------------------------------------------
 export async function musicbrainzArtists(env, alpha2, limit = 12) {
-  const offsets = [0, 0, 50, 100, 150];               // a different selection on each visit
+  // One request for up to 100 artists, then a random pick among the best documented ones.
+  // (A random offset would return nothing for countries with few artists, such as Aruba.)
   const url = new URL("https://musicbrainz.org/ws/2/artist");
-  url.search = new URLSearchParams({
-    query: `country:${alpha2}`, fmt: "json", limit: "50",
-    offset: String(offsets[Math.floor(Math.random() * offsets.length)]),
-  });
+  url.search = new URLSearchParams({ query: `country:${alpha2}`, fmt: "json", limit: "100" });
   const headers = { "user-agent": userAgent(env) };
   let r = await withTimeout(url, { headers });
-  if (r.status === 503) {                              // MusicBrainz rate limit: wait a little, try once more
-    await new Promise(ok => setTimeout(ok, 1200));
+  for (const wait of [1000, 2500]) {                  // MusicBrainz rate limit (503): wait, then retry
+    if (r.status !== 503) break;
+    await new Promise(ok => setTimeout(ok, wait));
     r = await withTimeout(url, { headers });
   }
   if (!r.ok) throw new Error(`musicbrainz ${r.status}`);
   const artists = (await r.json())?.artists ?? [];
   artists.sort((a, b) => (b.tags?.length ?? 0) - (a.tags?.length ?? 0));   // better documented first
-  return artists.slice(0, limit).map(a => ({
-    name: String(a.name ?? ""),
-    type: String(a.type ?? ""),
-    since: String(a["life-span"]?.begin ?? "").slice(0, 4),
-    tags: [...(a.tags ?? [])].sort((x, y) => (y.count ?? 0) - (x.count ?? 0)).slice(0, 3).map(t => String(t.name ?? "")),
-    musicbrainz: `https://musicbrainz.org/artist/${encodeURIComponent(String(a.id ?? ""))}`,
-  }));
+  const pool = artists.slice(0, limit * 3);
+  for (let i = pool.length - 1; i > 0; i--) {          // shuffle (Fisher-Yates) for a new selection each time
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, limit)
+    .sort((a, b) => (b.tags?.length ?? 0) - (a.tags?.length ?? 0))
+    .map(a => ({
+      name: String(a.name ?? ""),
+      type: String(a.type ?? ""),
+      since: String(a["life-span"]?.begin ?? "").slice(0, 4),
+      tags: [...(a.tags ?? [])].sort((x, y) => (y.count ?? 0) - (x.count ?? 0)).slice(0, 3).map(t => String(t.name ?? "")),
+      musicbrainz: `https://musicbrainz.org/artist/${encodeURIComponent(String(a.id ?? ""))}`,
+    }));
 }
 
 // --- The endpoint logic, independent of Cloudflare so it can be tested with Node ---------------

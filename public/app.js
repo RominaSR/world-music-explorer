@@ -5,7 +5,7 @@
   "use strict";
   // Bump when the API answer changes shape: browsers then ignore answers cached by older versions.
   const API_VERSION = 4;
-  const ATLAS = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json";
+  const ATLAS = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json";   // 50m includes small countries (Aruba, Malta…)
   const svg = d3.select("#map");
   const tip = document.getElementById("tip");
   const status = document.getElementById("map-status");
@@ -38,41 +38,98 @@
   });
 
   // ---------- Map ----------
+  // Click a country to select it; drag to move; +/− buttons (or Ctrl + wheel, or pinch) to zoom.
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const projection = d3.geoNaturalEarth1();
   const path = d3.geoPath(projection);
+  const layer = svg.append("g");
+  const pin = layer.append("circle").attr("class", "pin").attr("r", 0);
   let features = [];
+  const byNumeric = new Map();   // "032" -> map shape
+  let selected = null;           // shape of the selected country
+  let k = 1;                     // current zoom factor
+
+  const zoom = d3.zoom()
+    .scaleExtent([1, 40])
+    .filter(ev => (ev.type === "wheel" ? ev.ctrlKey : !ev.button))   // plain wheel keeps scrolling the page
+    .on("zoom", ev => {
+      k = ev.transform.k;
+      layer.attr("transform", ev.transform);
+      if (selected) pin.attr("r", 7 / k).attr("stroke-width", 2 / k);
+    });
+  svg.call(zoom).on("dblclick.zoom", null);
+
+  const size = () => [svg.node().clientWidth, svg.node().clientHeight];
+  const known = id => countries.some(c => c.numeric === String(id).padStart(3, "0"));
 
   function draw() {
-    const w = svg.node().clientWidth, h = svg.node().clientHeight;
+    const [w, h] = size();
     if (!features.length || !w) return;
     projection.fitExtent([[8, 8], [w - 8, h - 8]], { type: "FeatureCollection", features });
     svg.attr("viewBox", `0 0 ${w} ${h}`);
     paths.attr("d", path);
+    zoom.extent([[0, 0], [w, h]]).translateExtent([[0, 0], [w, h]]);
+    focus(selected, false);
   }
+
+  // For countries in several pieces (e.g. France + overseas), zoom on the largest piece.
+  function mainPart(f) {
+    if (f.geometry.type !== "MultiPolygon") return f;
+    let best = null, area = -1;
+    for (const coords of f.geometry.coordinates) {
+      const part = { type: "Feature", geometry: { type: "Polygon", coordinates: coords } };
+      const a = d3.geoArea(part);
+      if (a > area) { area = a; best = part; }
+    }
+    return best;
+  }
+
+  function focus(f, animate = true) {
+    const [w, h] = size();
+    if (!w || !paths) return;
+    let t = d3.zoomIdentity;
+    if (f) {
+      const [[x0, y0], [x1, y1]] = path.bounds(mainPart(f));
+      const scale = Math.max(1, Math.min(30, 0.5 / Math.max((x1 - x0) / w, (y1 - y0) / h)));
+      const [cx, cy] = path.centroid(mainPart(f));
+      t = d3.zoomIdentity.translate(w / 2, h / 2).scale(scale).translate(-cx, -cy);
+      pin.attr("cx", cx).attr("cy", cy).raise();
+    } else {
+      pin.attr("r", 0);
+    }
+    (animate && !reduced ? svg.transition().duration(750) : svg).call(zoom.transform, t);
+  }
+
+  function highlight(numeric) {
+    selected = byNumeric.get(String(numeric).padStart(3, "0")) || null;
+    if (paths) paths.classed("on", d => d === selected);
+    focus(selected);
+  }
+
+  document.getElementById("zoom-in").addEventListener("click", () => svg.transition().duration(300).call(zoom.scaleBy, 2));
+  document.getElementById("zoom-out").addEventListener("click", () => svg.transition().duration(300).call(zoom.scaleBy, 0.5));
+  document.getElementById("zoom-reset").addEventListener("click", () => focus(null));
 
   fetch(ATLAS).then(r => r.json()).then(world => {
     features = topojson.feature(world, world.objects.countries).features.filter(f => f.id);
-    paths = svg.append("g").selectAll("path").data(features).join("path")
+    for (const f of features) byNumeric.set(String(f.id).padStart(3, "0"), f);
+    paths = layer.insert("g", ".pin").selectAll("path").data(features).join("path")
       .attr("class", "land")
-      .attr("tabindex", -1)
       .on("mousemove", (ev, d) => {
         tip.hidden = false;
-        tip.textContent = d.properties.name;
+        tip.textContent = known(d.id) ? d.properties.name : `${d.properties.name} (no data)`;
         const box = svg.node().getBoundingClientRect();
         tip.style.left = `${ev.clientX - box.left + 12}px`;
         tip.style.top = `${ev.clientY - box.top + 12}px`;
       })
       .on("mouseleave", () => { tip.hidden = true; })
-      .on("click", (_, d) => load(String(d.id)));
-    status.hidden = true;
+      .on("click", (_, d) => { if (known(d.id)) load(String(d.id)); });
+    status.textContent = "Click a country · drag to move · + / − to zoom";
+    status.classList.add("quiet");
     draw();
+    if (current) { const c = countries.find(x => x.code === current || x.numeric === current); if (c) highlight(c.numeric); }
     new ResizeObserver(draw).observe(svg.node());
   }).catch(() => { status.textContent = "The map could not load. Use the country list above."; });
-
-  function highlight(numeric) {
-    if (!paths) return;
-    paths.classed("on", d => String(d.id).padStart(3, "0") === String(numeric).padStart(3, "0"));
-  }
 
   // ---------- Results ----------
   async function load(code) {
@@ -188,6 +245,7 @@
     sec3.append(rl);
     frag.append(sec3);
     results.replaceChildren(frag);
-    results.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    // Bring the map to the top of the screen: the selected country is visible, results start right below.
+    document.querySelector(".mapwrap").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
 })();

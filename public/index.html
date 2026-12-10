@@ -23,6 +23,11 @@
 <main>
   <section class="mapwrap" aria-label="World map">
     <svg id="map" role="img" aria-label="Clickable world map"></svg>
+    <div class="zoombar" role="group" aria-label="Map zoom">
+      <button id="zoom-in" type="button" class="ghost" aria-label="Zoom in">+</button>
+      <button id="zoom-out" type="button" class="ghost" aria-label="Zoom out">−</button>
+      <button id="zoom-reset" type="button" class="ghost">World</button>
+    </div>
     <p id="map-status" class="hint">Loading the map…</p>
     <div id="tip" class="tip" hidden></div>
   </section>

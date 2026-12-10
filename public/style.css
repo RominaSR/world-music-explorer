@@ -31,9 +31,15 @@ select:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid
 
 .mapwrap { position: relative; background: var(--sea); border-block: 1px solid var(--line); }
 #map { display: block; width: 100%; height: clamp(300px, 52vw, 560px); }
-.land { fill: var(--land); stroke: var(--sea); stroke-width: 0.5; cursor: pointer; transition: fill .15s; }
+.land { fill: var(--land); stroke: var(--sea); stroke-width: 0.5; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .15s; }
+#map { cursor: grab; }
+#map:active { cursor: grabbing; }
+.pin { fill: none; stroke: var(--hot); pointer-events: none; }
 .land:hover { fill: var(--land-hover); }
 .land.on { fill: var(--hot); }
+.zoombar { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; }
+.zoombar button { min-width: 44px; padding: 0 12px; background: var(--card); }
+.hint.quiet { font-size: 13px; }
 .hint { position: absolute; inset: auto 0 12px; text-align: center; color: var(--mute); margin: 0; }
 .tip { position: absolute; pointer-events: none; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-size: 14px; white-space: nowrap; }
 
