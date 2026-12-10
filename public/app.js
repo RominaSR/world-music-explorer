@@ -93,6 +93,9 @@
   }
 
   function render(d) {
+    // Tolerate older or partial answers (e.g. one still in the browser cache): missing lists = empty.
+    const list = v => (Array.isArray(v) ? v : []);
+    d = { ...d, artists: list(d.artists), playlists: list(d.playlists), radios: list(d.radios) };
     const frag = document.createDocumentFragment();
     const head = el("div", "rhead");
     head.append(el("h2", null, d.name));
@@ -113,9 +116,9 @@
       card.append(el("h4", null, a.name));
       const meta = [a.type, a.since && `since ${a.since}`].filter(Boolean).join(" · ");
       if (meta) card.append(el("p", "meta", meta));
-      if (a.tags.length) {
+      if (list(a.tags).length) {
         const t = el("p", "tags");
-        for (const tag of a.tags) t.append(el("span", null, tag));
+        for (const tag of list(a.tags)) t.append(el("span", null, tag));
         card.append(t);
       }
       const links = el("p", "links");
@@ -137,7 +140,7 @@
     if (!d.playlists.length) sec2.append(el("p", "muted", "No playlists to show."));
     const pl = el("div", "playlists");
     for (const p of d.playlists) {
-      if (!/^\d+$/.test(p.id)) continue;            // defence in depth on the embed URL
+      if (!/^\d+$/.test(String(p.id))) continue;            // defence in depth on the embed URL
       const f = document.createElement("iframe");
       f.src = `https://widget.deezer.com/widget/auto/playlist/${p.id}?tracklist=false`;
       f.loading = "lazy";
@@ -155,12 +158,12 @@
     if (!d.radios.length) sec3.append(el("p", "muted", "No radio stations to show."));
     const rl = el("div", "radios");
     for (const s of d.radios) {
-      if (!s.stream.startsWith("https://")) continue;   // the server already filters; checked again here
+      if (typeof s.stream !== "string" || !s.stream.startsWith("https://")) continue;   // the server already filters; checked again here
       const card = el("article", "radio");
       card.append(el("h4", null, s.name));
-      if (s.tags.length) {
+      if (list(s.tags).length) {
         const t = el("p", "tags");
-        for (const tag of s.tags) t.append(el("span", null, tag));
+        for (const tag of list(s.tags)) t.append(el("span", null, tag));
         card.append(t);
       }
       const audio = document.createElement("audio");
