@@ -1,0 +1,4 @@
+# Cloudflare Pages configuration (used by `wrangler pages dev` locally and by Cloudflare on deploy).
+name = "world-music-explorer"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"

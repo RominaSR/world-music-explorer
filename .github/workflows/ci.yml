@@ -20,13 +20,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   tests:
-    name: Tests and dependency audit
+    name: Tests (Node)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-      - run: pip install -r requirements-dev.txt pip-audit
-      - run: pytest -q
-      - run: pip-audit -r requirements.txt
+          node-version: "22"
+      - run: node --test       # no dependencies to install: the project uses only built-in Node modules
