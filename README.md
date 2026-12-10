@@ -1,68 +1,73 @@
-# World Spotify Playlists
+# World Music Explorer
 
-A simple web app that allows users to search for Spotify playlists by country. It uses the **Spotify Web API** to fetch and display playlists related to the selected country.
+**Pick a country on a world map and discover its musicians and playlists, playable right in the page.**
 
-## 🌍 Demo
+Built with Python/Flask, the open [MusicBrainz](https://musicbrainz.org) database and the Spotify Web API, and **hardened after a real security incident** in this repository: see the [security case study](docs/security-case-study.md).
 
-[![Watch the video](https://img.youtube.com/vi/Q4kwGHZoA4Y/0.jpg)](https://youtu.be/Q4kwGHZoA4Y)
+![World Music Explorer: Argentina selected on the map, with six musicians listed](docs/screenshot.png)
+<sub>Screenshot taken with sample data; in the live app, Spotify players appear under "Playlists".</sub>
 
+## What it does
 
-## 🎵 Features
-- Search for Spotify playlists by country.
-- Get a list of up to 5 relevant playlists.
-- Click on the playlist links to open them in Spotify.
+- **Click a country** on the map (or pick it from the list, or press *Surprise me*).
+- **Musicians:** a selection of artists from that country, taken from MusicBrainz, with their type, start year and genre tags. Each visit (or *New selection*) shows a different set, so it is an exploration tool rather than a chart.
+- **Playlists:** Spotify playlists about that country, playable in the page through Spotify's official embed.
+- Links to search each artist on Spotify or to read more on MusicBrainz.
 
-## 🛠️ Technologies used
-- **Python** (Flask)
-- **Spotify API** (Spotipy)
-- **HTML/CSS** (Basic frontend)
-- **Gunicorn** (for deployment)
+## Security, in one table
 
-## 🚀 How to Run locally
-### 1. Clone the repository
-```sh
+| Risk | Control | Where |
+|---|---|---|
+| Secrets in the code | Environment variables only; secret scanning on every commit (pre-commit) and in CI (full history) | `app.py`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml` |
+| Malicious input | Allow-list validation: only real ISO 3166 country codes | `resolve_country()` |
+| Cross-site scripting | Data rendered with `textContent`, never `innerHTML`; tested with a `<script>` payload | `static/app.js`, `tests/` |
+| Clickjacking, content injection | Strict Content-Security-Policy, `frame-ancestors 'none'`, `nosniff`, Referrer/Permissions policies, HSTS | `security_headers()` |
+| Abuse of the API | Per-client rate limit + 6-hour cache | `rate_limited`, `TTLCache` |
+| Information disclosure | Generic errors, no debug mode, upstream failures turned into warnings | error handlers |
+| Vulnerable dependencies | 4 pinned dependencies, `pip-audit` in CI | `requirements.txt` |
+
+Full story (what leaked, how it was contained, and what changed): **[docs/security-case-study.md](docs/security-case-study.md)**.
+
+## Run it locally
+
+```bash
 git clone https://github.com/RominaSR/world-spotify-playlists.git
 cd world-spotify-playlists
-```
-
-### 2. Create a Virtual Environment & install dependencies
-```sh
 python -m venv venv
-source venv/bin/activate  # On Windows use: venv\Scripts\activate
+source venv/bin/activate            # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Set up your Spotify API credentials
-1. Go to [Spotify Developer Dashboard](https://developer.spotify.com/dashboard/)
-2. Create an app and get your `CLIENT_ID` and `CLIENT_SECRET`.
-3. Provide them as environment variables (never commit them):
-   ```sh
-   export SPOTIFY_CLIENT_ID="your-client-id"
-   export SPOTIFY_CLIENT_SECRET="your-client-secret"
-   ```
-   On Windows PowerShell: `$env:SPOTIFY_CLIENT_ID="..."`. A template is provided in `.env.example`; `.env` is git-ignored.
+Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and export its credentials (never commit them; `.env` is git-ignored and `.env.example` is a template):
 
-### 4. Run the application
-```sh
+```bash
+export SPOTIFY_CLIENT_ID="your-client-id"
+export SPOTIFY_CLIENT_SECRET="your-client-secret"
+# Windows PowerShell: $env:SPOTIFY_CLIENT_ID="..." ; $env:SPOTIFY_CLIENT_SECRET="..."
 python app.py
 ```
-Then open [http://127.0.0.1:5000/](http://127.0.0.1:5000/) in your browser.
 
-## 📌 Deployment
-This app is deployed on **Render**. If you want to deploy your own version:
-1. Push your project to GitHub.
-2. Sign up at [Render](https://render.com/).
-3. Create a new **Web Service**, link your GitHub repo, and set up the build & start commands:
-   ```sh
-   pip install -r requirements.txt
-   gunicorn app:app
-   ```
-4. Deploy and get your live URL!
+Open http://127.0.0.1:5000. Without Spotify credentials the app still works: it shows the musicians and a notice instead of playlists.
 
-## 📜 License
-This project is open-source under the **MIT License**.
+## Tests
 
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+```
 
----
-🚀 **Developed by [Romina Soledad Romay](https://github.com/RominaSR)**
+The tests run offline (upstream APIs are replaced by fakes) and cover input validation, the rate limit, security headers, XSS payloads and error handling.
 
+## Deploy
+
+The `Procfile` runs the app with gunicorn (`web: gunicorn app:app`). On Render or a similar host, set `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` as **environment variables in the host's settings**, never in the code.
+
+## Notes and limits
+
+- MusicBrainz asks clients to send an identifying `User-Agent` and to stay around one request per second; the cache keeps the app well under that.
+- Since late 2024, Spotify restricts what new apps can read from editorial playlists; search results may therefore favour user-created playlists.
+- The rate limiter and cache live in memory: fine for one process, but a multi-instance deployment would need a shared store such as Redis.
+
+## License
+
+[MIT](LICENSE) · Made by [Romina Soledad Romay](https://rominasr.github.io/I-am-Romina/)
