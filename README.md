@@ -35,11 +35,12 @@ pip install -r requirements.txt
 ### 3. Set up your Spotify API credentials
 1. Go to [Spotify Developer Dashboard](https://developer.spotify.com/dashboard/)
 2. Create an app and get your `CLIENT_ID` and `CLIENT_SECRET`.
-3. Replace the placeholders in `app.py`:
-   ```python
-   CLIENT_ID = "YOUR_CLIENT_ID"
-   CLIENT_SECRET = "YOUR_CLIENT_SECRET"
+3. Provide them as environment variables (never commit them):
+   ```sh
+   export SPOTIFY_CLIENT_ID="your-client-id"
+   export SPOTIFY_CLIENT_SECRET="your-client-secret"
    ```
+   On Windows PowerShell: `$env:SPOTIFY_CLIENT_ID="..."`. A template is provided in `.env.example`; `.env` is git-ignored.
 
 ### 4. Run the application
 ```sh

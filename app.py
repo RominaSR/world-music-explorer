@@ -3,9 +3,14 @@ import spotipy
 from spotipy.oauth2 import SpotifyClientCredentials
 
 
-# 🎵 Configuration API de Spotify
-CLIENT_ID = "XXXXXXXXXX"  # Replace with your Client ID
-CLIENT_SECRET = "XXXXXXXXX"  # Replace with your  Client Secret
+import os
+
+# Spotify API credentials are read from environment variables, never hard-coded.
+# Locally: copy .env.example to .env and fill it in. In production: set them in the host's settings.
+CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID")
+CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET")
+if not CLIENT_ID or not CLIENT_SECRET:
+    raise RuntimeError("Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET environment variables.")
 
 # 🔑 Authenticate with Spotify
 sp = spotipy.Spotify(auth_manager=SpotifyClientCredentials(client_id=CLIENT_ID, client_secret=CLIENT_SECRET))
