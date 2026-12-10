@@ -2,7 +2,7 @@
 // fetch is replaced by a fake, so the tests need no network access.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { resolveCountry, countryResult, safeHttpsUrl } from "../src/lib.js";
+import { resolveCountry, countryResult, safeHttpsUrl, pickPlaylists } from "../src/lib.js";
 import { onRequestGet as countries } from "../functions/api/countries.js";
 
 const ENV = {};
@@ -114,4 +114,15 @@ test("/api/countries returns the allow-list as JSON", async () => {
   const list = await res.json();
   assert.ok(list.length > 240);
   assert.ok(list.every(c => /^[A-Z]{2}$/.test(c.code) && /^\d{3}$/.test(c.numeric)));
+});
+
+test("playlists: varied titles, Deezer editors first, tiny playlists dropped", () => {
+  const items = [
+    { id: 1, title: "Argentina", user: { name: "a" }, nb_tracks: 300 },
+    { id: 2, title: "argentina ", user: { name: "b" }, nb_tracks: 80 },          // same title
+    { id: 3, title: "Rock argentino", user: { name: "c" }, nb_tracks: 90 },
+    { id: 4, title: "Mini", user: { name: "d" }, nb_tracks: 3 },                 // too short
+    { id: 5, title: "City Sounds Buenos Aires", user: { name: "Rudy - Deezer Moods Editor" }, nb_tracks: 50 },
+  ];
+  assert.deepEqual(pickPlaylists(items, "Argentina").map(p => p.id), ["5", "3", "1"]);
 });

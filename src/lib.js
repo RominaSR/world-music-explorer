@@ -35,20 +35,39 @@ function withTimeout(url, init = {}) {
 // --- Deezer (public catalogue API: no key, no secret) ----------------------------
 export async function deezerPlaylists(countryName, limit = 6) {
   const url = new URL("https://api.deezer.com/search/playlist");
-  url.search = new URLSearchParams({ q: countryName, limit: String(limit) });
+  url.search = new URLSearchParams({ q: countryName, limit: "50" });
   const r = await withTimeout(url);
   if (!r.ok) throw new Error(`deezer ${r.status}`);
   const body = await r.json();
   if (body?.error) throw new Error("deezer error");     // Deezer reports some errors with HTTP 200
-  return (body?.data ?? [])
-    .filter(p => p && /^\d+$/.test(String(p.id)))      // numeric ids only: they go into an embed URL
-    .map(p => ({
-      id: String(p.id),
-      name: String(p.title ?? ""),
-      owner: String(p.user?.name ?? ""),
-      tracks: Number(p.nb_tracks) || 0,
+  return pickPlaylists(body?.data ?? [], countryName, limit);
+}
+
+/**
+ * Many user playlists are just called "Argentina". To show varied, useful ones:
+ * keep valid ids and playlists with at least 10 tracks, drop repeated titles,
+ * then put Deezer's own editors first and titles that say more than the country name.
+ */
+export function pickPlaylists(items, countryName, limit = 6) {
+  const bare = countryName.trim().toLowerCase();
+  const seen = new Set();
+  const kept = [];
+  items.forEach((p, i) => {
+    if (!p || !/^\d+$/.test(String(p.id))) return;      // numeric ids only: they go into an embed URL
+    if ((Number(p.nb_tracks) || 0) < 10) return;
+    const title = String(p.title ?? "").trim();
+    const key = title.toLowerCase().replace(/\s+/g, " ");
+    if (!title || seen.has(key)) return;
+    seen.add(key);
+    const owner = String(p.user?.name ?? "");
+    const score = (/deezer/i.test(owner) ? 2 : 0) + (key.replace(/\s/g, "") !== bare.replace(/\s/g, "") ? 1 : 0);
+    kept.push({ score, i, item: {
+      id: String(p.id), name: title, owner, tracks: Number(p.nb_tracks),
       url: `https://www.deezer.com/playlist/${p.id}`,
-    }));
+    } });
+  });
+  kept.sort((a, b) => b.score - a.score || a.i - b.i);
+  return kept.slice(0, limit).map(k => k.item);
 }
 
 // --- Radio Browser (community directory of internet radios: no key) -----------------
@@ -108,7 +127,12 @@ export async function musicbrainzArtists(env, alpha2, limit = 12) {
     query: `country:${alpha2}`, fmt: "json", limit: "50",
     offset: String(offsets[Math.floor(Math.random() * offsets.length)]),
   });
-  const r = await withTimeout(url, { headers: { "user-agent": userAgent(env) } });
+  const headers = { "user-agent": userAgent(env) };
+  let r = await withTimeout(url, { headers });
+  if (r.status === 503) {                              // MusicBrainz rate limit: wait a little, try once more
+    await new Promise(ok => setTimeout(ok, 1200));
+    r = await withTimeout(url, { headers });
+  }
   if (!r.ok) throw new Error(`musicbrainz ${r.status}`);
   const artists = (await r.json())?.artists ?? [];
   artists.sort((a, b) => (b.tags?.length ?? 0) - (a.tags?.length ?? 0));   // better documented first
