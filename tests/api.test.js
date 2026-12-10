@@ -1,14 +1,14 @@
 // Tests for the API logic. Run with: npm test  (or: node --test)
-// fetch is replaced by a fake, so no network access and no real secrets are needed.
+// fetch is replaced by a fake, so the tests need no network access.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { resolveCountry, countryResult } from "../src/lib.js";
+import { resolveCountry, countryResult, safeHttpsUrl } from "../src/lib.js";
 import { onRequestGet as countries } from "../functions/api/countries.js";
 
-const ENV = { SPOTIFY_CLIENT_ID: "id", SPOTIFY_CLIENT_SECRET: "secret" };
+const ENV = {};
 const XSS = '<img src=x onerror=alert(1)>';
 
-function fakeFetch({ mbFails = false, spFails = false } = {}) {
+function fakeFetch({ mbFails = false, dzFails = false, radioFails = false, dzErrorBody = false } = {}) {
   return async (url) => {
     const u = String(url);
     if (u.includes("musicbrainz.org")) {
@@ -18,14 +18,24 @@ function fakeFetch({ mbFails = false, spFails = false } = {}) {
         { id: "a2", name: "Plain", tags: [] },
       ] });
     }
-    if (u.includes("accounts.spotify.com")) return Response.json({ access_token: "tok", expires_in: 3600 });
-    if (u.includes("api.spotify.com")) {
-      if (spFails) return new Response("boom", { status: 500 });
-      return Response.json({ playlists: { items: [
+    if (u.includes("api.deezer.com")) {
+      if (dzFails) return new Response("boom", { status: 500 });
+      if (dzErrorBody) return Response.json({ error: { type: "Exception", message: "Quota limit exceeded" } });
+      return Response.json({ data: [
         null,
-        { id: "abc123", name: "Tango", owner: { display_name: "x" }, external_urls: { spotify: "https://open.spotify.com/playlist/abc123" } },
-        { id: "bad id\"><script>", name: "evil" },
-      ] } });
+        { id: 1234567, title: "Tango", user: { name: "x" }, nb_tracks: 50 },
+        { id: "9\"><script>", title: "evil" },
+      ] });
+    }
+    if (u.includes("api.radio-browser.info")) {
+      if (radioFails) return new Response("down", { status: 502 });
+      return Response.json([
+        { name: "Radio Uno", url_resolved: "https://stream.example/uno", homepage: "https://uno.example", tags: "rock,pop,news,talk" },
+        { name: "Radio Uno", url_resolved: "https://stream.example/uno-dup" },                 // duplicate name
+        { name: "Plain HTTP", url_resolved: "http://stream.example/insecure" },                // not https
+        { name: "Script", url_resolved: "javascript:alert(1)" },                               // never allowed
+        { name: "Radio Dos", url_resolved: "https://stream.example/dos", homepage: "javascript:alert(1)" },
+      ]);
     }
     throw new Error("unexpected URL " + u);
   };
@@ -61,25 +71,41 @@ test("returns the expected shape; text stays raw data (escaped by the front end)
   assert.equal(body.artists[0].name, XSS);          // passed through as data, never as HTML
   assert.deepEqual(body.artists[0].tags, ["tango"]);
   assert.equal(body.artists[0].since, "1970");
-  assert.deepEqual(body.playlists.map(p => p.id), ["abc123"]);   // null and malformed ids dropped
+  assert.deepEqual(body.playlists.map(p => p.id), ["1234567"]);   // null and malformed ids dropped
   assert.deepEqual(body.warnings, []);
 });
 
+test("radios: https streams only, no duplicates, unsafe homepages dropped", async () => {
+  const { body } = await countryResult(ENV, "AR");
+  assert.deepEqual(body.radios.map(r => r.name), ["Radio Uno", "Radio Dos"]);
+  assert.deepEqual(body.radios[0].tags, ["rock", "pop", "news"]);
+  assert.equal(body.radios[1].homepage, "");
+});
+
+test("safeHttpsUrl only lets https through", () => {
+  assert.equal(safeHttpsUrl("https://a.example/x"), "https://a.example/x");
+  for (const bad of ["http://a.example", "javascript:alert(1)", "data:text/html,x", "//a.example", "", null]) {
+    assert.equal(safeHttpsUrl(bad), "", `should reject ${bad}`);
+  }
+});
+
 test("upstream failures become generic warnings, never leaked details", async () => {
-  globalThis.fetch = fakeFetch({ mbFails: true, spFails: true });
+  globalThis.fetch = fakeFetch({ mbFails: true, dzFails: true, radioFails: true });
   const { status, body } = await countryResult(ENV, "AR");
   assert.equal(status, 200);
   assert.deepEqual(body.warnings, [
     "Musician data is temporarily unavailable.",
-    "Spotify playlists are temporarily unavailable.",
+    "Playlists are temporarily unavailable.",
+    "Radio stations are temporarily unavailable.",
   ]);
   assert.ok(!JSON.stringify(body).includes("stack trace"));
 });
 
-test("without Spotify secrets the app still works and says so", async () => {
-  const { body } = await countryResult({}, "AR");
-  assert.equal(body.playlists.length, 0);
-  assert.ok(body.warnings.includes("Spotify is not configured on this server."));
+test("a Deezer error reported with HTTP 200 is still treated as an error", async () => {
+  globalThis.fetch = fakeFetch({ dzErrorBody: true });
+  const { body } = await countryResult(ENV, "AR");
+  assert.ok(body.warnings.includes("Playlists are temporarily unavailable."));
+  assert.ok(!JSON.stringify(body).includes("Quota"));
 });
 
 test("/api/countries returns the allow-list as JSON", async () => {

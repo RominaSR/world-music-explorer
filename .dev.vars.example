@@ -1,3 +1,0 @@
-# Copy to .dev.vars (never committed) for local development with `npm run dev`.
-SPOTIFY_CLIENT_ID=
-SPOTIFY_CLIENT_SECRET=

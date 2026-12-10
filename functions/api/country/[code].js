@@ -13,7 +13,7 @@ export async function onRequestGet({ params, env, request, waitUntil }) {
   const hit = await cache.match(key);
   if (hit) return hit;
 
-  // 3. Call MusicBrainz + Spotify. Only cache complete answers (no warnings).
+  // 3. Call MusicBrainz, Deezer and Radio Browser. Only cache complete answers (no warnings).
   const { status, body } = await countryResult(env, country.code);
   const res = json(body, status, { "cache-control": `public, max-age=${CACHE_TTL_S}` });
   if (status === 200 && !body.warnings.length) waitUntil(cache.put(key, res.clone()));

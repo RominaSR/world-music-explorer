@@ -119,8 +119,8 @@
         card.append(t);
       }
       const links = el("p", "links");
-      const sp = el("a", null, "Search on Spotify");
-      sp.href = `https://open.spotify.com/search/${encodeURIComponent(a.name)}`;
+      const sp = el("a", null, "Search on Deezer");
+      sp.href = `https://www.deezer.com/search/${encodeURIComponent(a.name)}`;
       sp.rel = "noopener"; sp.target = "_blank";
       const mb = el("a", null, "MusicBrainz");
       mb.href = a.musicbrainz; mb.rel = "noopener"; mb.target = "_blank";
@@ -131,23 +131,57 @@
     sec1.append(grid);
     frag.append(sec1);
 
-    // Playlists, playable in the page through Spotify's official embed
+    // Playlists, playable in the page through Deezer's official widget
     const sec2 = el("section", "block");
     sec2.append(el("h3", null, "Playlists"));
     if (!d.playlists.length) sec2.append(el("p", "muted", "No playlists to show."));
     const pl = el("div", "playlists");
     for (const p of d.playlists) {
-      if (!/^[A-Za-z0-9]+$/.test(p.id)) continue;   // defence in depth on the embed URL
+      if (!/^\d+$/.test(p.id)) continue;            // defence in depth on the embed URL
       const f = document.createElement("iframe");
-      f.src = `https://open.spotify.com/embed/playlist/${p.id}?utm_source=generator`;
+      f.src = `https://widget.deezer.com/widget/auto/playlist/${p.id}?tracklist=false`;
       f.loading = "lazy";
-      f.title = `Spotify playlist: ${p.name}`;
+      f.title = `Deezer playlist: ${p.name}`;
       f.allow = "encrypted-media; clipboard-write";
       f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-presentation");
       pl.append(f);
     }
     sec2.append(pl);
     frag.append(sec2);
+
+    // Live radio stations from the country (Radio Browser directory)
+    const sec3 = el("section", "block");
+    sec3.append(el("h3", null, "Live radio"));
+    if (!d.radios.length) sec3.append(el("p", "muted", "No radio stations to show."));
+    const rl = el("div", "radios");
+    for (const s of d.radios) {
+      if (!s.stream.startsWith("https://")) continue;   // the server already filters; checked again here
+      const card = el("article", "radio");
+      card.append(el("h4", null, s.name));
+      if (s.tags.length) {
+        const t = el("p", "tags");
+        for (const tag of s.tags) t.append(el("span", null, tag));
+        card.append(t);
+      }
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "none";                          // nothing is downloaded until play is pressed
+      audio.src = s.stream;
+      audio.addEventListener("play", () => {            // one station at a time
+        for (const other of results.querySelectorAll("audio")) if (other !== audio) other.pause();
+      });
+      card.append(audio);
+      if (s.homepage) {
+        const links = el("p", "links");
+        const h = el("a", null, "Station website");
+        h.href = s.homepage; h.rel = "noopener noreferrer"; h.target = "_blank";
+        links.append(h);
+        card.append(links);
+      }
+      rl.append(card);
+    }
+    sec3.append(rl);
+    frag.append(sec3);
     results.replaceChildren(frag);
     results.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }

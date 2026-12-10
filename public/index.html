@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>World Music Explorer</title>
-<meta name="description" content="Pick a country on the world map and discover its musicians and playlists.">
+<meta name="description" content="Pick a country on the world map and discover its musicians, playlists and live radio.">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="top">
   <div class="in">
     <h1>World Music Explorer</h1>
-    <p class="sub">Pick a country on the map and discover its musicians and playlists.</p>
+    <p class="sub">Pick a country on the map and discover its musicians, playlists and live radio.</p>
     <div class="controls">
       <label for="country-select" class="sr">Choose a country</label>
       <select id="country-select"><option value="">Choose a country…</option></select>
@@ -30,14 +30,14 @@
   <section id="results" class="results in" aria-live="polite">
     <div class="empty">
       <h2>Where should we listen today?</h2>
-      <p>Click any country. You'll get a handful of its musicians, drawn from the open MusicBrainz database (a new selection each visit), and playlists you can play right here.</p>
+      <p>Click any country. You'll get a handful of its musicians, drawn from the open MusicBrainz database (a new selection each visit), playlists and live radio stations you can play right here.</p>
     </div>
   </section>
 </main>
 
 <footer class="foot in">
-  Data: <a href="https://musicbrainz.org" rel="noopener">MusicBrainz</a> (CC0) and the Spotify Web API.
-  Source code and security case study on <a href="https://github.com/RominaSR/world-spotify-playlists" rel="noopener">GitHub</a>.
+  Data: <a href="https://musicbrainz.org" rel="noopener">MusicBrainz</a> (CC0), <a href="https://developers.deezer.com" rel="noopener">Deezer</a> and the <a href="https://www.radio-browser.info" rel="noopener">Radio Browser</a> community directory.
+  Source code and security case study on <a href="https://github.com/RominaSR/world-music-explorer" rel="noopener">GitHub</a>.
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>

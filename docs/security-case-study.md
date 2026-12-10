@@ -12,7 +12,7 @@ This repository started in February 2025 as a small Flask demo. In December 2026
 | **Exposure window** | Present in the code on 22–23 Feb 2025, then replaced by placeholders, but still readable in the **Git history** until Dec 2026 |
 | **Found by** | Self-review of all public repositories (manual review + history search) |
 | **Impact** | An attacker could call the Spotify Web API as this app (Client Credentials scope: public catalogue data only, no user data). Main risks: quota abuse, the app being blocked, reputational damage |
-| **Status** | History purged; old Spotify app abandoned and replaced by a new one with new credentials; preventive controls in place |
+| **Status** | History purged; the app no longer uses Spotify or any secret; preventive controls in place |
 
 ### Why "I replaced it with XXXX" was not enough
 
@@ -22,9 +22,9 @@ Removing a secret in a new commit does not remove it from the repository: every 
 
 | Step | Action | Why |
 |---|---|---|
-| 1. Contain | **Rotate** the client secret (here: the old Spotify app was abandoned and a new app created, with new credentials) | The only step that actually neutralises the leak: the old value is no longer used anywhere |
+| 1. Contain | Stop using the leaked credentials: the app was moved to public APIs (Deezer, Radio Browser) that need no secret. Revoking the old Spotify app in its dashboard is still recommended | The leaked values are referenced nowhere; revocation would make them useless to anyone who copied them |
 | 2. Eradicate | Rewrite the history with `git filter-repo --replace-text` and force-push; verify with a fresh clone that no trace remains | Removes the value from the public history (a backup bundle of the original history was kept) |
-| 3. Fix the cause | Credentials only in the host's encrypted secrets (Cloudflare) and in a git-ignored `.dev.vars` locally; `.dev.vars.example` as a template | Code can no longer carry secrets |
+| 3. Fix the cause | **Remove the need for a secret**: the rebuilt app only calls public APIs | The strongest fix: a secret that does not exist cannot leak |
 | 4. Prevent | `gitleaks` as a **pre-commit hook** (blocks the commit locally) and in **CI** on the full history | Two independent safety nets |
 | 5. Review the rest | Same check run on every other repository of the account | A leak is rarely alone |
 
@@ -39,23 +39,25 @@ git push --force origin main
 
 ## 3. Hardening of the rebuilt app
 
-The app was first rebuilt in Flask, then moved to **Cloudflare Pages** (static site + serverless functions): no server to patch, HTTPS by default, and secrets stored encrypted by the platform.
+The app was first rebuilt in Flask, then moved to **Cloudflare Pages** (static site + serverless functions): no server to patch and HTTPS by default. In February 2026 Spotify restricted its developer mode to Premium accounts, so the playlists moved to **Deezer**'s public catalogue API, and live radio from the **Radio Browser** directory was added. Neither needs a key, so the app now holds **no secret at all**.
 
 | Risk | Control |
 |---|---|
-| Secrets in code | Read from `context.env` (Cloudflare encrypted secrets); the app runs without Spotify and says so instead of crashing |
+| Secrets in code | None needed; gitleaks still runs locally and in CI in case one is ever added |
 | Injection through user input | **Allow-list** validation: only real ISO 3166 country codes are accepted, before any upstream call; everything else → `400` |
-| Cross-site scripting (XSS) | API data is inserted with `textContent`, never `innerHTML`; a test feeds an XSS payload as an artist name; malformed playlist ids are dropped on the server and re-checked in the browser |
-| Clickjacking / content injection | Strict **Content-Security-Policy** (`frame-ancestors 'none'`, scripts only from self and one pinned CDN, frames only from `open.spotify.com`), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS, set in `public/_headers` |
-| Abuse / denial of service | 6-hour **edge cache** (Cache API, complete answers only) and a Cloudflare **rate-limiting rule** on `/api/*` |
+| Cross-site scripting (XSS) | API data is inserted with `textContent`, never `innerHTML`; a test feeds an XSS payload as an artist name; non-numeric playlist ids are dropped on the server and re-checked in the browser |
+| Untrusted URLs (community-edited radio directory) | Stream and website URLs must parse as `https:`; `javascript:`, `data:` and `http:` are rejected and tested |
+| Clickjacking / content injection | Strict **Content-Security-Policy** (`frame-ancestors 'none'`, scripts only from self and one pinned CDN, frames only from `widget.deezer.com`, media only over `https:`), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS, set in `public/_headers` |
+| Abuse / denial of service | 6-hour **edge cache** (Cache API, complete answers only) |
 | Hanging on a slow upstream | 8-second timeout on every outbound call (`AbortSignal.timeout`) |
-| Information disclosure | Generic error messages; upstream errors become user-friendly warnings |
+| Information disclosure | Generic error messages; upstream errors become user-friendly warnings, including Deezer errors sent with HTTP 200 |
 | Vulnerable dependencies | **No runtime dependencies at all**: only built-in Web APIs (`fetch`, `caches`) |
-| Third-party embeds | Spotify players in sandboxed iframes |
+| Third-party embeds | Deezer players in sandboxed iframes; audio loads only when play is pressed |
 
 ## 4. Lessons
 
 - **A secret that has been pushed is compromised.** Rotate first, clean second.
+- **The best secret is no secret.** When a public API can do the job, there is nothing to leak.
 - **Prevention beats detection:** a pre-commit hook costs nothing and stops the mistake before it leaves the laptop.
 - **Old demo projects are attack surface too.** Reviewing your own public footprint regularly is the same discipline as an asset inventory in an audit.
 

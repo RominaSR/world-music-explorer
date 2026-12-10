@@ -1,7 +1,7 @@
 // Shared logic for the Cloudflare Pages Functions.
 //
 // Security notes (see docs/security-case-study.md):
-// - secrets come only from the environment (Cloudflare "Variables and Secrets", or .dev.vars locally);
+// - no secrets at all: every upstream API used here is public (MusicBrainz, Deezer, Radio Browser);
 // - user input is checked against an allow-list (real ISO 3166 country codes);
 // - every outbound call has a timeout;
 // - responses never contain stack traces or upstream payloads.
@@ -32,43 +32,72 @@ function withTimeout(url, init = {}) {
   return fetch(url, { ...init, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
 }
 
-// --- Spotify (Client Credentials flow) -------------------------------------
-// The token is kept in memory for the life of the worker instance, until shortly before it expires.
-let token = { value: null, expires: 0 };
-
-export async function spotifyToken(env) {
-  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return null;
-  if (token.value && token.expires > Date.now() + 30_000) return token.value;
-  const r = await withTimeout("https://accounts.spotify.com/api/token", {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-www-form-urlencoded",
-      authorization: "Basic " + btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`),
-    },
-    body: "grant_type=client_credentials",
-  });
-  if (!r.ok) throw new Error(`spotify token ${r.status}`);
+// --- Deezer (public catalogue API: no key, no secret) ----------------------------
+export async function deezerPlaylists(countryName, limit = 6) {
+  const url = new URL("https://api.deezer.com/search/playlist");
+  url.search = new URLSearchParams({ q: countryName, limit: String(limit) });
+  const r = await withTimeout(url);
+  if (!r.ok) throw new Error(`deezer ${r.status}`);
   const body = await r.json();
-  token = { value: body.access_token, expires: Date.now() + (Number(body.expires_in) || 3600) * 1000 };
-  return token.value;
+  if (body?.error) throw new Error("deezer error");     // Deezer reports some errors with HTTP 200
+  return (body?.data ?? [])
+    .filter(p => p && /^\d+$/.test(String(p.id)))      // numeric ids only: they go into an embed URL
+    .map(p => ({
+      id: String(p.id),
+      name: String(p.title ?? ""),
+      owner: String(p.user?.name ?? ""),
+      tracks: Number(p.nb_tracks) || 0,
+      url: `https://www.deezer.com/playlist/${p.id}`,
+    }));
 }
 
-export async function spotifyPlaylists(env, countryName, limit = 6) {
-  const t = await spotifyToken(env);
-  if (!t) return [];
-  const url = new URL("https://api.spotify.com/v1/search");
-  url.search = new URLSearchParams({ q: `${countryName} music`, type: "playlist", limit: String(limit) });
-  const r = await withTimeout(url, { headers: { authorization: `Bearer ${t}` } });
-  if (!r.ok) throw new Error(`spotify search ${r.status}`);
-  const items = (await r.json())?.playlists?.items ?? [];
-  return items
-    .filter(p => p && typeof p.id === "string" && /^[A-Za-z0-9]+$/.test(p.id))   // the API can return null items
-    .map(p => ({
-      id: p.id,
-      name: String(p.name ?? ""),
-      owner: String(p.owner?.display_name ?? ""),
-      url: String(p.external_urls?.spotify ?? ""),
-    }));
+// --- Radio Browser (community directory of internet radios: no key) -----------------
+const RADIO_MIRRORS = ["de1", "nl1", "at1"];
+
+/** Keep only https URLs: http would be blocked in an https page, and other schemes are never allowed. */
+export function safeHttpsUrl(value) {
+  try {
+    const u = new URL(String(value));
+    return u.protocol === "https:" ? u.href : "";
+  } catch { return ""; }
+}
+
+export async function radioStations(env, alpha2, limit = 6) {
+  const params = new URLSearchParams({
+    countrycode: alpha2, hidebroken: "true", order: "clickcount", reverse: "true", limit: "40",
+  });
+  let lastError;
+  for (const m of RADIO_MIRRORS) {                     // the directory runs on several mirrors
+    try {
+      const r = await withTimeout(`https://${m}.api.radio-browser.info/json/stations/search?${params}`, {
+        headers: { "user-agent": userAgent(env) },
+      });
+      if (!r.ok) throw new Error(`radio-browser ${r.status}`);
+      const list = await r.json();
+      const seen = new Set();
+      const out = [];
+      for (const s of Array.isArray(list) ? list : []) {
+        const stream = safeHttpsUrl(s?.url_resolved || s?.url);
+        const name = String(s?.name ?? "").trim();
+        if (!stream || !name || seen.has(name.toLowerCase())) continue;   // https only, no duplicates
+        seen.add(name.toLowerCase());
+        out.push({
+          name,
+          stream,
+          homepage: safeHttpsUrl(s.homepage),
+          tags: String(s.tags ?? "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 3),
+        });
+        if (out.length === limit) break;
+      }
+      return out;
+    } catch (e) { lastError = e; }
+  }
+  throw lastError;
+}
+
+function userAgent(env) {
+  const contact = env.CONTACT_URL || "https://github.com/RominaSR/world-music-explorer";
+  return `WorldMusicExplorer/4.0 ( ${contact} )`;
 }
 
 // --- MusicBrainz -------------------------------------------------------------
@@ -79,8 +108,7 @@ export async function musicbrainzArtists(env, alpha2, limit = 12) {
     query: `country:${alpha2}`, fmt: "json", limit: "50",
     offset: String(offsets[Math.floor(Math.random() * offsets.length)]),
   });
-  const contact = env.CONTACT_URL || "https://github.com/RominaSR/world-spotify-playlists";
-  const r = await withTimeout(url, { headers: { "user-agent": `WorldMusicExplorer/3.0 ( ${contact} )` } });
+  const r = await withTimeout(url, { headers: { "user-agent": userAgent(env) } });
   if (!r.ok) throw new Error(`musicbrainz ${r.status}`);
   const artists = (await r.json())?.artists ?? [];
   artists.sort((a, b) => (b.tags?.length ?? 0) - (a.tags?.length ?? 0));   // better documented first
@@ -97,12 +125,15 @@ export async function musicbrainzArtists(env, alpha2, limit = 12) {
 export async function countryResult(env, code) {
   const c = resolveCountry(code);
   if (!c) return { status: 400, body: { error: "Unknown country code." } };
-  const body = { code: c.code, name: c.name, artists: [], playlists: [], warnings: [] };
-  const [mb, sp] = await Promise.allSettled([musicbrainzArtists(env, c.code), spotifyPlaylists(env, c.name)]);
+  const body = { code: c.code, name: c.name, artists: [], playlists: [], radios: [], warnings: [] };
+  const [mb, dz, rb] = await Promise.allSettled([
+    musicbrainzArtists(env, c.code), deezerPlaylists(c.name), radioStations(env, c.code),
+  ]);
   if (mb.status === "fulfilled") body.artists = mb.value;
   else body.warnings.push("Musician data is temporarily unavailable.");
-  if (sp.status === "fulfilled") body.playlists = sp.value;
-  else body.warnings.push("Spotify playlists are temporarily unavailable.");
-  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) body.warnings.push("Spotify is not configured on this server.");
+  if (dz.status === "fulfilled") body.playlists = dz.value;
+  else body.warnings.push("Playlists are temporarily unavailable.");
+  if (rb.status === "fulfilled") body.radios = rb.value;
+  else body.warnings.push("Radio stations are temporarily unavailable.");
   return { status: 200, body };
 }
