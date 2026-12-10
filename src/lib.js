@@ -70,6 +70,30 @@ export function pickPlaylists(items, countryName, limit = 6) {
   return kept.slice(0, limit).map(k => k.item);
 }
 
+// Deezer's official charts ("Top Argentina", "Top USA"…) are playlists owned by the "Deezer Charts" account.
+// A few countries are named differently there than in ISO 3166.
+const CHART_NAMES = { US: "USA", GB: "UK", CZ: "Czech Republic", TR: "Turkey", CI: "Ivory Coast", RU: "Russia" };
+const plain = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+export function chartTitle(alpha2, countryName) {
+  return `Top ${CHART_NAMES[alpha2] ?? countryName}`;
+}
+
+export async function deezerTopChart(alpha2, countryName) {
+  const wanted = plain(chartTitle(alpha2, countryName));
+  const url = new URL("https://api.deezer.com/search/playlist");
+  url.search = new URLSearchParams({ q: wanted, limit: "25" });
+  const r = await withTimeout(url);
+  if (!r.ok) throw new Error(`deezer ${r.status}`);
+  const body = await r.json();
+  if (body?.error) throw new Error("deezer error");
+  const p = (body?.data ?? []).find(x =>
+    x && /^\d+$/.test(String(x.id)) &&
+    plain(String(x.user?.name ?? "")) === "deezer charts" &&     // the official account only
+    plain(String(x.title ?? "")) === wanted);                    // exact title: "Top UK" must not match "Top Ukraine"
+  return p ? { id: String(p.id), name: String(p.title), tracks: Number(p.nb_tracks) || 0, url: `https://www.deezer.com/playlist/${p.id}` } : null;
+}
+
 // --- Radio Browser (community directory of internet radios: no key) -----------------
 const RADIO_MIRRORS = ["de1", "nl1", "at1"];
 
@@ -155,13 +179,14 @@ export async function musicbrainzArtists(env, alpha2, limit = 12) {
 export async function countryResult(env, code) {
   const c = resolveCountry(code);
   if (!c) return { status: 400, body: { error: "Unknown country code." } };
-  const body = { code: c.code, name: c.name, artists: [], playlists: [], radios: [], warnings: [] };
-  const [mb, dz, rb] = await Promise.allSettled([
-    musicbrainzArtists(env, c.code), deezerPlaylists(c.name), radioStations(env, c.code),
+  const body = { code: c.code, name: c.name, top: null, artists: [], playlists: [], radios: [], warnings: [] };
+  const [mb, dz, rb, top] = await Promise.allSettled([
+    musicbrainzArtists(env, c.code), deezerPlaylists(c.name), radioStations(env, c.code), deezerTopChart(c.code, c.name),
   ]);
+  if (top.status === "fulfilled") body.top = top.value;    // optional: no warning if missing
   if (mb.status === "fulfilled") body.artists = mb.value;
   else body.warnings.push("Musician data is temporarily unavailable.");
-  if (dz.status === "fulfilled") body.playlists = dz.value;
+  if (dz.status === "fulfilled") body.playlists = dz.value.filter(p => p.id !== body.top?.id);
   else body.warnings.push("Playlists are temporarily unavailable.");
   if (rb.status === "fulfilled") body.radios = rb.value;
   else body.warnings.push("Radio stations are temporarily unavailable.");

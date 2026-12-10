@@ -2,7 +2,7 @@
 // fetch is replaced by a fake, so the tests need no network access.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { resolveCountry, countryResult, safeHttpsUrl, pickPlaylists } from "../src/lib.js";
+import { resolveCountry, countryResult, safeHttpsUrl, pickPlaylists, chartTitle } from "../src/lib.js";
 import { onRequestGet as countries } from "../functions/api/countries.js";
 
 const ENV = {};
@@ -21,6 +21,11 @@ function fakeFetch({ mbFails = false, dzFails = false, radioFails = false, dzErr
     if (u.includes("api.deezer.com")) {
       if (dzFails) return new Response("boom", { status: 500 });
       if (dzErrorBody) return Response.json({ error: { type: "Exception", message: "Quota limit exceeded" } });
+      if (u.includes("q=top")) return Response.json({ data: [
+        { id: 111, title: "Top Argentina 2025", user: { name: "Deezer Charts" } },
+        { id: 222, title: "Top Argentina", user: { name: "Someone" } },
+        { id: 333, title: "Top Argentina", user: { name: "Deezer Charts" }, nb_tracks: 100 },
+      ] });
       return Response.json({ data: [
         null,
         { id: 1234567, title: "Tango", user: { name: "x" }, nb_tracks: 50 },
@@ -125,4 +130,11 @@ test("playlists: varied titles, Deezer editors first, tiny playlists dropped", (
     { id: 5, title: "City Sounds Buenos Aires", user: { name: "Rudy - Deezer Moods Editor" }, nb_tracks: 50 },
   ];
   assert.deepEqual(pickPlaylists(items, "Argentina").map(p => p.id), ["5", "3", "1"]);
+});
+
+test("top chart: official account and exact title only", async () => {
+  const { body } = await countryResult(ENV, "AR");
+  assert.equal(body.top.id, "333");
+  assert.equal(chartTitle("GB", "United Kingdom"), "Top UK");
+  assert.equal(chartTitle("AR", "Argentina"), "Top Argentina");
 });

@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   // Bump when the API answer changes shape: browsers then ignore answers cached by older versions.
-  const API_VERSION = 5;
+  const API_VERSION = 6;
   const ATLAS = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json";   // 50m includes small countries (Aruba, Malta…)
   const svg = d3.select("#map");
   const tip = document.getElementById("tip");
@@ -193,9 +193,25 @@
     sec1.append(grid);
     frag.append(sec1);
 
+    // The country's official Deezer chart (the 100 most played songs on Deezer there), when Deezer publishes one
+    if (d.top && /^\d+$/.test(String(d.top.id))) {
+      const sec0 = el("section", "block");
+      sec0.append(el("h3", null, `Most played on Deezer in ${d.name}`));
+      sec0.append(el("p", "muted", "Deezer's official chart for this country. It reflects Deezer listeners only, not every platform."));
+      const f = document.createElement("iframe");
+      f.className = "chart";
+      f.src = `https://widget.deezer.com/widget/auto/playlist/${d.top.id}`;
+      f.loading = "lazy";
+      f.title = `Deezer chart: ${d.top.name}`;
+      f.allow = "encrypted-media; clipboard-write";
+      f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-presentation");
+      sec0.append(f);
+      frag.append(sec0);
+    }
+
     // Playlists, playable in the page through Deezer's official widget
     const sec2 = el("section", "block");
-    sec2.append(el("h3", null, "Playlists"));
+    sec2.append(el("h3", null, d.top ? "More playlists" : "Playlists"));
     if (!d.playlists.length) sec2.append(el("p", "muted", "No playlists to show."));
     const pl = el("div", "playlists");
     for (const p of d.playlists) {

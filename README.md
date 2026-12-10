@@ -12,7 +12,8 @@ Runs on **Cloudflare Pages** (static front end + serverless Pages Functions in J
 
 - **Click a country** on the map (or pick it from the list, or press *Surprise me*).
 - **Musicians:** a selection of artists from that country, taken from MusicBrainz, with their type, start year and genre tags. Each visit (or *New selection*) shows a different set, so it is an exploration tool rather than a chart.
-- **Playlists:** Deezer playlists about that country, playable in the page through Deezer's official widget.
+- **Most played:** Deezer's official chart for that country (the 100 most played songs on Deezer there), when Deezer publishes one.
+- **Playlists:** more Deezer playlists about that country, Deezer's editors first, playable in the page through Deezer's official widget.
 - **Live radio:** stations broadcasting from that country, playable in the page.
 - Links to search each artist on Deezer or to read more on MusicBrainz.
 

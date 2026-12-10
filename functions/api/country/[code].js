@@ -7,10 +7,10 @@ export async function onRequestGet({ params, env, request, waitUntil }) {
   if (!country) return json({ error: "Unknown country code." }, 400);
 
   // 2. Edge cache, keyed by the normalised code (so "250" and "FR" share one entry).
-  //    The "v5" in the key changes whenever the logic changes, so old cached answers are ignored.
+  //    The "v6" in the key changes whenever the logic changes, so old cached answers are ignored.
   //    Note: the Cache API only works on a custom domain, not on *.pages.dev.
   const cache = caches.default;
-  const key = new Request(new URL(`/__cache/v5/country/${country.code}`, request.url));
+  const key = new Request(new URL(`/__cache/v6/country/${country.code}`, request.url));
   const hit = await cache.match(key);
   if (hit) return json(await hit.json(), 200, { "cache-control": "public, max-age=600" });
 

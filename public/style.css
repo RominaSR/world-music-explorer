@@ -70,3 +70,4 @@ select:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid
 .radio { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
 .radio h4 { margin: 0 0 6px; }
 .radio audio { width: 100%; margin-top: 8px; }
+.chart { display: block; width: 100%; height: 380px; border: 0; border-radius: 12px; background: var(--card); margin-top: 10px; }

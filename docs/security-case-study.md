@@ -54,6 +54,10 @@ The app was first rebuilt in Flask, then moved to **Cloudflare Pages** (static s
 | Vulnerable dependencies | **No runtime dependencies at all**: only built-in Web APIs (`fetch`, `caches`) |
 | Third-party embeds | Deezer players in sandboxed iframes; audio loads only when play is pressed |
 
+### Known limit
+
+GitHub can keep commits removed by a history rewrite reachable by their hash, in cached views, until its own clean-up runs. The leaked credentials are no longer used anywhere, which is why the case is considered closed; if they could still do harm, the next step would be GitHub Support's purge process.
+
 ## 4. Lessons
 
 - **A secret that has been pushed is compromised.** Rotate first, clean second.
